@@ -28,7 +28,7 @@ func Load() *Config {
 		LLMAPIKey:         getEnv("LLM_API_KEY", ""),
 		NotionAPIKey:      getEnv("NOTION_API_KEY", ""),
 		GDocsCredsPath:    getEnv("GDOCS_CREDS_PATH", ""),
-		ChromePath:        getEnv("CHROME_PATH", "/data/data/com.termux/files/usr/bin/chromium"),
+		ChromePath:        getEnv("CHROME_PATH", "/usr/bin/chromium"),
 	}
 
 	if cfg.MasterBotToken == "" {
