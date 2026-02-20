@@ -1,6 +1,9 @@
 package bus
 
-import "log"
+import (
+	"log"
+	"strings"
+)
 
 // EventType defines the kind of message being sent across the bus.
 type EventType string
@@ -37,8 +40,48 @@ func (b *EventBus) Subscribe(agentName string) <-chan Event {
 	return ch
 }
 
-// Publish sends an event to a specific agent's channel.
+// Publish sends an event to a specific agent's channel, enforcing topology ACL.
 func (b *EventBus) Publish(targetAgent string, event Event) {
+	// Access Control Logic (ACL)
+	senderIsSub := strings.Contains(event.Sender, ".sub.")
+	targetIsSub := strings.Contains(targetAgent, ".sub.")
+
+	senderParent := event.Sender
+	if senderIsSub {
+		parts := strings.Split(event.Sender, ".sub.")
+		senderParent = parts[0]
+	}
+
+	targetParent := targetAgent
+	if targetIsSub {
+		parts := strings.Split(targetAgent, ".sub.")
+		targetParent = parts[0]
+	}
+
+	// Rule 1: Sub-Agent Vertical Access (can only talk to its own parent)
+	if senderIsSub && !targetIsSub {
+		if senderParent != targetAgent {
+			log.Printf("ACL BLOCKED: Sub-agent '%s' cannot message non-parent main agent '%s'", event.Sender, targetAgent)
+			return
+		}
+	}
+
+	// Rule 2: Sub-Agent Horizontal Access (can only talk to siblings under the same parent)
+	if senderIsSub && targetIsSub {
+		if senderParent != targetParent {
+			log.Printf("ACL BLOCKED: Sub-agent '%s' cannot message non-sibling sub-agent '%s'", event.Sender, targetAgent)
+			return
+		}
+	}
+
+	// Rule 3: Main Agent Vertical Access (can only talk to its OWN sub-agents)
+	if !senderIsSub && targetIsSub {
+		if event.Sender != targetParent {
+			log.Printf("ACL BLOCKED: Main agent '%s' cannot message child belonging to another parent '%s'", event.Sender, targetAgent)
+			return
+		}
+	}
+
 	if ch, exists := b.channels[targetAgent]; exists {
 		// Non-blocking send
 		select {
