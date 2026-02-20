@@ -4,25 +4,28 @@ import (
 	"log"
 
 	"gravityclaw/pkg/bus"
+	"gravityclaw/pkg/scraper"
 	"gravityclaw/pkg/telegram"
 )
 
 // TraderAgent monitors markets and executes trades.
 type TraderAgent struct {
-	Bot   telegram.Bot
-	Bus   *bus.EventBus
-	Inbox <-chan bus.Event
+	Bot     telegram.Bot
+	Bus     *bus.EventBus
+	Inbox   <-chan bus.Event
+	Scraper *scraper.Scraper
 }
 
-func NewTraderAgent(token string, b *bus.EventBus) (*TraderAgent, error) {
+func NewTraderAgent(token string, b *bus.EventBus, s *scraper.Scraper) (*TraderAgent, error) {
 	bot, err := telegram.NewBot(token)
 	if err != nil {
 		return nil, err
 	}
 	return &TraderAgent{
-		Bot:   bot,
-		Bus:   b,
-		Inbox: b.Subscribe("trader"),
+		Bot:     bot,
+		Bus:     b,
+		Inbox:   b.Subscribe("trader"),
+		Scraper: s,
 	}, nil
 }
 
@@ -45,7 +48,23 @@ func (a *TraderAgent) Start() {
 }
 
 func (a *TraderAgent) handleTelegramMessage(update telegram.Update) {
-	a.Bot.SendMessage(update.Message.Chat.ID, "[Trader] I am currently monitoring XAUUSD and BTC.")
+	msgText := update.Message.Text
+	chatID := update.Message.Chat.ID
+
+	if len(msgText) > 8 && msgText[:8] == "/scrape " {
+		url := msgText[8:]
+		a.Bot.SendMessage(chatID, "[Trader] Scraping "+url+"...")
+		
+		text, err := a.Scraper.FetchText(url)
+		if err != nil {
+			a.Bot.SendMessage(chatID, "[Trader] Scrape failed: "+err.Error())
+			return
+		}
+		a.Bot.SendMessage(chatID, "[Trader] Scrape result: "+text)
+		return
+	}
+
+	a.Bot.SendMessage(chatID, "[Trader] I am currently monitoring XAUUSD and BTC. Use /scrape <url> to fetch data.")
 }
 
 func (a *TraderAgent) handleBusEvent(event bus.Event) {

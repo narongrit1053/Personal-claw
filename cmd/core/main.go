@@ -12,6 +12,8 @@ import (
 	"gravityclaw/internal/agent/trader"
 	"gravityclaw/internal/config"
 	"gravityclaw/pkg/bus"
+	"gravityclaw/pkg/notion"
+	"gravityclaw/pkg/scraper"
 )
 
 func main() {
@@ -24,6 +26,11 @@ func main() {
 
 	// 1. Initialize Event Bus for Inter-Agent Communication
 	eventBus := bus.NewEventBus()
+	
+	// Initialize Intrinsic Skills (Dependencies)
+	notionClient := notion.NewClient(cfg.NotionAPIKey)
+	webScraper := scraper.NewScraper(cfg.ChromePath)
+
 	var wg sync.WaitGroup
 
 	// 2. Initialize Master Agent
@@ -40,7 +47,7 @@ func main() {
 
 	// 3. Initialize Trader (Optional, based on Token)
 	if cfg.TraderBotToken != "" {
-		traderAgent, err := trader.NewTraderAgent(cfg.TraderBotToken, eventBus)
+		traderAgent, err := trader.NewTraderAgent(cfg.TraderBotToken, eventBus, webScraper)
 		if err != nil {
 			log.Printf("Failed to init Trader: %v", err)
 		} else {
@@ -54,7 +61,7 @@ func main() {
 
 	// 4. Initialize Assistant (Optional, based on Token)
 	if cfg.AssistantBotToken != "" {
-		assistantAgent, err := assistant.NewAssistantAgent(cfg.AssistantBotToken, eventBus)
+		assistantAgent, err := assistant.NewAssistantAgent(cfg.AssistantBotToken, eventBus, notionClient)
 		if err != nil {
 			log.Printf("Failed to init Assistant: %v", err)
 		} else {
